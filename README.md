@@ -1,110 +1,116 @@
-<a href="https://demo-nextjs-with-supabase.vercel.app/">
-  <img alt="Next.js and Supabase Starter Kit - the fastest way to build apps with Next.js and Supabase" src="https://demo-nextjs-with-supabase.vercel.app/opengraph-image.png">
-  <h1 align="center">Next.js and Supabase Starter Kit</h1>
-</a>
+# Auta służbowe: rezerwacja, odbiór i zwrot
 
-<p align="center">
- The fastest way to build apps with Next.js and Supabase
-</p>
+MVP aplikacji, która zastępuje wspólny arkusz rezerwacji trzech aut służbowych.
 
-<p align="center">
-  <a href="#features"><strong>Features</strong></a> ·
-  <a href="#demo"><strong>Demo</strong></a> ·
-  <a href="#deploy-to-vercel"><strong>Deploy to Vercel</strong></a> ·
-  <a href="#clone-and-run-locally"><strong>Clone and run locally</strong></a> ·
-  <a href="#feedback-and-issues"><strong>Feedback and issues</strong></a>
-  <a href="#more-supabase-examples"><strong>More Examples</strong></a>
-</p>
-<br/>
+- **Aplikacja:** https://fleet-management-peach.vercel.app
+- **Analiza (część 1):** [`docs/analiza.md`](docs/analiza.md) (PDF: [`docs/analiza.pdf`](docs/analiza.pdf))
+- **Praca z AI:** [`docs/ai_review.md`](docs/ai_review.md), czyli dziennik decyzji, oraz [`docs/analiza_ai.md`](docs/analiza_ai.md), czyli pierwotna wersja analizy wygenerowana przez AI, bez zmian
 
-## Features
+Dane kont testowych są w mailu z zadaniem, nie w repozytorium.
 
-- Works across the entire [Next.js](https://nextjs.org) stack
-  - App Router
-  - Pages Router
-  - Proxy
-  - Client
-  - Server
-  - It just works!
-- supabase-ssr. A package to configure Supabase Auth to use cookies
-- Password-based authentication block installed via the [Supabase UI Library](https://supabase.com/ui/docs/nextjs/password-based-auth)
-- Styling with [Tailwind CSS](https://tailwindcss.com)
-- Components with [shadcn/ui](https://ui.shadcn.com/)
-- Optional deployment with [Supabase Vercel Integration and Vercel deploy](#deploy-your-own)
-  - Environment variables automatically assigned to Vercel project
+## Co robi aplikacja
 
-## Demo
+**Pracownik** (telefon):
+- widzi trzy auta ze statusem: wolne / zarezerwowane / zajęte / po terminie / serwis, z nazwiskiem osoby i najbliższymi terminami;
+- rezerwuje auto na siebie: auto, od, do, cel z listy albo wpisany, opcjonalne uwagi;
+- odbiera auto, potwierdzając podpowiedziany stan licznika, i zwraca je z wpisaniem licznika;
+- anuluje własną rezerwację przed odbiorem.
 
-You can view a fully working demo at [demo-nextjs-with-supabase.vercel.app](https://demo-nextjs-with-supabase.vercel.app/).
+**Administrator** (kierownik, księgowość):
+- ustawia blokady serwisowe, anuluje dowolną rezerwację i zamyka cudze zwroty;
+- ogląda raport miesięczny: km na auto i osobę, cele wyjazdów, rozbieżności licznika i niezamknięte zwroty.
 
-## Deploy to Vercel
+## Wymagane minimum z zadania
 
-Vercel deployment will guide you through creating a Supabase account and project.
+| Wymaganie | Gdzie |
+|---|---|
+| Logowanie e-mailem i hasłem | Supabase Auth, `components/login-form.tsx`; konta zakłada administrator, bez rejestracji |
+| Lista trzech aut z przykładowymi danymi | `supabase/02_seed.sql`, ekran główny `app/page.tsx` |
+| Brak rezerwacji zajętego auta | ograniczenie `no_car_overlap` w bazie (`supabase/01_schema.sql`) |
+| Zwrot z licznikiem nie mniejszym niż przy wydaniu | ograniczenie `odometer_end_not_less` w bazie i akcja `returnCar` |
+| Wdrożenie na Vercel | link wyżej |
+| *Mile widziane:* blokada w bazie przy jednoczesnych kliknięciach | ograniczenia `exclude using gist` w Postgresie; test 20 jednoczesnych prób: zawsze przechodzi dokładnie jedna |
 
-After installation of the Supabase integration, all relevant environment variables will be assigned to the project so the deployment is fully functioning.
+## Reguły z analizy i miejsce, w którym są pilnowane
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fvercel%2Fnext.js%2Ftree%2Fcanary%2Fexamples%2Fwith-supabase&project-name=nextjs-with-supabase&repository-name=nextjs-with-supabase&demo-title=nextjs-with-supabase&demo-description=This+starter+configures+Supabase+Auth+to+use+cookies%2C+making+the+user%27s+session+available+throughout+the+entire+Next.js+app+-+Client+Components%2C+Server+Components%2C+Route+Handlers%2C+Server+Actions+and+Middleware.&demo-url=https%3A%2F%2Fdemo-nextjs-with-supabase.vercel.app%2F&external-id=https%3A%2F%2Fgithub.com%2Fvercel%2Fnext.js%2Ftree%2Fcanary%2Fexamples%2Fwith-supabase&demo-image=https%3A%2F%2Fdemo-nextjs-with-supabase.vercel.app%2Fopengraph-image.png)
+Reguły pilnują: **baza** (ograniczenia w Postgresie, działają nawet przy obejściu aplikacji) i **akcja**, czyli kod serwera w `app/actions.ts` / `app/admin/actions.ts`. Przeglądarka tylko podpowiada.
 
-The above will also clone the Starter kit to your GitHub, you can clone that locally and develop locally.
+| Reguła (analiza p. 5) | Baza | Akcja |
+|---|---|---|
+| Auto zarezerwowane lub w serwisie | `no_car_overlap` | komunikat po polsku |
+| Ta sama osoba ma już wtedy rezerwację | `no_driver_overlap` | komunikat |
+| Koniec nie później niż początek | `ends_after_start` | ✓ |
+| Początek ponad 10 minut wstecz | | ✓ |
+| Niezamknięty zwrot po terminie blokuje nowe rezerwacje | | ✓ |
+| Odbiór dopiero po zamknięciu poprzedniego zwrotu | `one_active_per_car` | ✓ z czytelnym powodem |
+| Odbiór od 10 min przed startem, gdy nie trwa inna rezerwacja ani serwis | | ✓ |
+| Jeden kierowca, jedno odebrane auto | `one_active_per_driver` | ✓ |
+| Licznik przy odbiorze ≥ ostatni zwrot; większy → rozbieżność w raporcie | | ✓, zapisane obie wartości |
+| Licznik przy zwrocie ≥ przy odbiorze | `odometer_end_not_less` | ✓ |
+| Tylko własne rezerwacje (pracownik) | | ✓ (cudza wygląda jak nieistniejąca) |
+| Pracownik nie zapisuje nic z pominięciem aplikacji | brak praw zapisu dla zalogowanych (RLS tylko do odczytu) | zapis kluczem serwisowym po sprawdzeniu osoby i roli |
+| Pracownik nie widzi cudzych przebiegów | RLS na `reservations`; zajętość aut przez widok `occupancy` bez liczników, celu i uwag | |
+| Funkcje administratora | | rola sprawdzana w każdej akcji; strony `/admin` zwracają 404 dla pracownika |
 
-If you wish to just develop locally and not deploy to Vercel, [follow the steps below](#clone-and-run-locally).
+## Uruchomienie lokalne
 
-## Clone and run locally
+Wymagania: Node.js 20+, darmowe konto Supabase.
 
-1. You'll first need a Supabase project which can be made [via the Supabase dashboard](https://database.new)
+1. `npm install`
+2. **Supabase:** nowy projekt, potem w **SQL Editor** uruchom kolejno:
+   1. `supabase/01_schema.sql`: tabele, ograniczenia, RLS, widok `occupancy`;
+   2. `supabase/03_grants.sql`: uprawnienia (nowe projekty Supabase nie nadają ich same);
+   3. w **Authentication → Users** załóż konta (*Add user*, zaznacz *Auto Confirm User*): dwóch pracowników i administratora;
+   4. `supabase/02_seed.sql`: auta i profile. Przed uruchomieniem zamień `EMAIL_PRACOWNIKA_1`, `EMAIL_PRACOWNIKA_2` i `EMAIL_KIEROWNIKA` na e-maile kont z punktu 3. Nie zapisuj prawdziwych adresów w repozytorium.
+3. W **Authentication → Sign In / Providers** wyłącz *Allow new users to sign up*. Konta zakłada tylko administrator.
+4. Skopiuj `.env.example` do `.env.local` i uzupełnij wartości (tabela niżej).
+5. `npm run dev` i otwórz http://localhost:3000
 
-2. Create a Next.js app using the Supabase Starter template npx command
+**Vercel:** zaimportuj repozytorium i ustaw te same trzy zmienne w *Settings → Environment Variables*. W Supabase (*Authentication → URL Configuration*) dodaj adres aplikacji na Vercel.
 
-   ```bash
-   npx create-next-app --example with-supabase with-supabase-app
-   ```
+## Zmienne środowiskowe
 
-   ```bash
-   yarn create next-app --example with-supabase with-supabase-app
-   ```
+| Zmienna | Skąd | Uwagi |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Project Settings → API | publiczna |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | jw., *Publishable key* | publiczna; bez sesji nic nie odczyta (RLS) |
+| `SUPABASE_SECRET_KEY` | jw., *Secret key* | **tajna**, tylko na serwerze (bez `NEXT_PUBLIC_`); używana wyłącznie w akcjach serwerowych |
 
-   ```bash
-   pnpm create next-app --example with-supabase with-supabase-app
-   ```
+Tylko do skryptów testowych (nie są potrzebne aplikacji): `TEST_EMPLOYEE1_EMAIL`, `TEST_EMPLOYEE1_PASSWORD`, `TEST_EMPLOYEE2_EMAIL`, `TEST_EMPLOYEE2_PASSWORD`, `TEST_ADMIN_EMAIL`, `TEST_ADMIN_PASSWORD`.
 
-3. Use `cd` to change into the app's directory
+Plik `.env.local` jest w `.gitignore`.
 
-   ```bash
-   cd with-supabase-app
-   ```
+## Testy i dane pokazowe
 
-4. Rename `.env.example` to `.env.local` and update the following:
+- `node --env-file=.env.local scripts/db-tests.mjs`: 33 testy bazy. Sprawdzają uprawnienia (niezalogowany, dwóch pracowników, administrator), kolizje, jednoczesne rezerwacje i liczniki. Dane testowe w 2030 roku są sprzątane po teście.
+- `node --env-file=.env.local scripts/demo-data.mjs a|b|clear`: rezerwacje pokazowe względem bieżącej godziny, do ręcznego obejrzenia statusów. Wiersze kolidujące z prawdziwymi rezerwacjami są pomijane.
+- Każdy etap budowy był dodatkowo sprawdzony testami od początku do końca na serwerze lokalnym (formularze wysyłane tak jak w przeglądarce) oraz testami ręcznymi.
 
-```env
-NEXT_PUBLIC_SUPABASE_URL=[INSERT SUPABASE PROJECT URL]
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=[INSERT SUPABASE PROJECT API PUBLISHABLE OR ANON KEY]
-```
+## Struktura projektu
 
-> [!NOTE]
-> This example uses `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, which refers to Supabase's new **publishable** key format.
-> Both legacy **anon** keys and new **publishable** keys can be used with this variable name during the transition period. Supabase's dashboard may show `NEXT_PUBLIC_SUPABASE_ANON_KEY`; its value can be used in this example.
-> See the [full announcement](https://github.com/orgs/supabase/discussions/29260) for more information.
+| Ścieżka | Zawartość |
+|---|---|
+| `supabase/` | schemat, uprawnienia i dane początkowe (SQL) |
+| `app/page.tsx` | ekran główny: własne rezerwacje i lista aut |
+| `app/reserve/`, `app/reservations/[id]/` | rezerwacja; odbiór, zwrot i anulowanie |
+| `app/actions.ts` | **akcje pracownika**: jedyne miejsce zapisu i reguł |
+| `app/admin/` | panel, serwis, raport i **akcje administratora** |
+| `lib/` | logika bez wyglądu: statusy aut, reguły odbioru, raport, czas polski |
+| `components/` | formularze i elementy ekranu |
+| `proxy.ts`, `lib/supabase/` | sesja, przekierowanie na logowanie, klienci Supabase |
 
-Both `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` can be found in [your Supabase project's API settings](https://supabase.com/dashboard/project/_?showConnect=true)
+Nowa reguła trafia zwykle do akcji w `app/actions.ts`, a jeśli ma działać niezależnie od aplikacji, także jako ograniczenie w bazie (nowy plik SQL w `supabase/`). Nowe pole: kolumna w SQL, pole w formularzu i zapis w akcji.
 
-5. You can now run the Next.js local development server:
+## Zmiany względem analizy
 
-   ```bash
-   npm run dev
-   ```
+Analiza w [`docs/analiza.md`](docs/analiza.md) jest zaktualizowana do stanu aplikacji i nie ma między nimi rozbieżności. Pierwotna wersja analizy jest w [`docs/analiza_ai.md`](docs/analiza_ai.md), a zmiany wprowadzone w trakcie budowy razem z powodami w [`docs/ai_review.md`](docs/ai_review.md) (wpisy I.1–I.12). Najważniejsze z nich: wcześniejszy zwrot zwalnia auto, doprecyzowane warunki odbioru, zapisy wyłącznie przez serwer, okrojony panel administratora (bez korekty licznika) i miara 2 liczona za cały miesiąc.
 
-   The starter kit should now be running on [localhost:3000](http://localhost:3000/).
+## Ograniczenia MVP
 
-6. This template comes with the default shadcn/ui style initialized. If you instead want other ui.shadcn styles, delete `components.json` and [re-install shadcn/ui](https://ui.shadcn.com/docs/installation/next)
+- Auto po terminie da się zarezerwować od zaplanowanego końca poprzedniej rezerwacji (opisane w analizie). Formularz ostrzega, że auto jeszcze nie wróciło, a odbioru nie będzie, dopóki zwrot nie zostanie zamknięty.
+- Raport nie odróżnia zwrotu zamkniętego przez administratora od zwykłego, więc miara 1 może wyglądać lepiej niż w rzeczywistości. *(I.10)*
+- Brak powiadomień: anulowanie przez administratora pracownik zobaczy dopiero w aplikacji.
 
-> Check out [the docs for Local Development](https://supabase.com/docs/guides/getting-started/local-development) to also run Supabase locally.
+## Wykorzystanie AI
 
-## Feedback and issues
-
-Please file feedback and issues over on the [Supabase GitHub org](https://github.com/supabase/supabase/issues/new/choose).
-
-## More Supabase examples
-
-- [Next.js Subscription Payments Starter](https://github.com/vercel/nextjs-subscription-payments)
-- [Cookie-based Auth and the Next.js 13 App Router (free course)](https://youtube.com/playlist?list=PL5S4mPUpp4OtMhpnp93EFSo42iQ40XjbF)
-- [Supabase Auth and the Next.js App Router](https://github.com/supabase/supabase/tree/master/examples/auth/nextjs)
+Projekt powstał z Claude Code. Analizę i kod przygotowywało AI, a każda propozycja była weryfikowana punkt po punkcie, zanim trafiła do repozytorium. Decyzje, w tym odrzucone propozycje AI i wykryty testem błąd AI (I.9), są opisane w [`docs/ai_review.md`](docs/ai_review.md). Pierwotna analiza wygenerowana przez AI jest w [`docs/analiza_ai.md`](docs/analiza_ai.md). Aplikacja była budowana etapami, a każdy etap był testowany automatycznie i ręcznie przed zatwierdzeniem.
