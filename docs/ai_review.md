@@ -304,7 +304,26 @@ Plan zaproponował Claude Code: Next.js (App Router) + Supabase + Vercel, start 
 - Klucz główny: każda tabela ma `id uuid`. Pominięcie w opisie planu wychwyciłam podczas weryfikacji.
 - `user_id` przy serwisie (moje pytanie): puste, bo serwis nie ma kierowcy. Baza pilnuje, że wyjazd zawsze ma kierowcę. Inaczej serwis liczyłby się jako wyjazd administratora.
 - Lista celów w kodzie, a nie w tabeli (zmiana względem wpisu 4.3), bo nie przewidujemy edycji listy.
-- Konta zakładane ręcznie, bez rejestracji. Dwa konta testowe: pracownik i administrator.
+- Konta zakładane ręcznie, bez rejestracji. Konta testowe: dwóch pracowników (do sprawdzenia widoczności danych) i administrator.
+
+### I.7 Odbiór kolejnego auta bez zwrotu poprzedniego
+
+- Uwaga (Ja): co, jeśli pracownik próbuje odebrać kolejne auto, choć nie zwrócił poprzedniego?
+- Weryfikacja (Claude Code): `no_driver_overlap` tego nie obejmuje. Blokuje tylko nakładające się zaplanowane przedziały, a spóźniony zwrot nie wydłuża blokady (I.1). Reguła „niezamknięty zwrot po terminie blokuje nową rezerwację” też nie wystarcza, bo kolejną rezerwację można było zrobić wcześniej.
+- Decyzja: unikalny indeks w bazie: najwyżej jedna odebrana rezerwacja na kierowcę. Akcja odbioru sprawdza to wcześniej i pokazuje czytelny komunikat. Wynika to z założenia „rezerwujący jest kierowcą” (P3) i nie rozszerza zakresu.
+
+### I.8 Sprawdzanie, czy rezerwacja należy do pracownika
+
+- Uwaga (Ja): w akcjach pracownika sprawdzać nie tylko tożsamość i rolę, ale też to, czy rezerwacja należy do niego.
+- Decyzja: przyjęte. Zapisy idą kluczem serwisowym z pominięciem RLS, więc baza nie wie, kto klika. Wspólna funkcja w akcjach pobiera rezerwację i odrzuca operację, jeśli `user_id` nie jest zalogowanym użytkownikiem, chyba że działa administrator i akcja jest administracyjna. Identyfikator użytkownika zawsze pochodzi z sesji, nigdy z formularza.
+- Weryfikacja: testy z dwoma kontami pracowników i z użytkownikiem niezalogowanym (także dla widoku `occupancy`).
+
+### I.9 Błąd AI wykryty testami: brak uprawnień do tabel
+
+- Propozycja AI: `01_schema.sql` tylko odbierał prawa zapisu (`revoke`), bo zakładał, że Supabase nadaje domyślne uprawnienia do nowych tabel.
+- Wykrycie: pierwsze zapytanie testowe zwróciło „permission denied” nawet dla klucza serwisowego. Nowe projekty Supabase nie nadają już tych uprawnień automatycznie.
+- Decyzja: osobny plik `03_grants.sql` z jawnymi uprawnieniami: zalogowany użytkownik tylko odczytuje, akcje serwerowe odczytują i zapisują, niezalogowany nie ma żadnych praw. Wniosek: założenia AI o domyślnej konfiguracji usług trzeba sprawdzać testem, a nie przyjmować.
+- Weryfikacja: `scripts/db-tests.mjs` daje 33 OK i 0 FAIL. Dodatkowo 20 powtórzeń testu jednoczesnych rezerwacji: zawsze przechodzi dokładnie jedna.
 
 ---
 
