@@ -13,7 +13,7 @@ import { formatRange } from "@/lib/time";
 export default async function HomePage({
   searchParams,
 }: {
-  // ?reserved=<id> po rezerwacji, ?done=picked|returned po odbiorze i zwrocie
+  // ?reserved=<id> po rezerwacji, ?done=picked|returned|cancelled po odbiorze, zwrocie, anulowaniu
   searchParams: Promise<{ reserved?: string; done?: string }>;
 }) {
   const { reserved, done } = await searchParams;
@@ -89,6 +89,11 @@ export default async function HomePage({
       {done === "picked" && (
         <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800">
           Odbiór zapisany. Szerokiej drogi!
+        </p>
+      )}
+      {done === "cancelled" && (
+        <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800">
+          Rezerwacja anulowana.
         </p>
       )}
       {done === "returned" && (

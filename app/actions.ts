@@ -193,6 +193,43 @@ export async function returnCar(
   redirect("/?done=returned");
 }
 
+// ---------------------------------------------------------------------
+// ANULOWANIE WŁASNEJ REZERWACJI (analiza p. 4, funkcja 1; p. 5 „Kto co zmienia”)
+// Pracownik anuluje tylko własną rezerwację i tylko przed odbiorem.
+// Rezerwacji nie usuwamy: status „cancelled” zostaje w historii, a baza
+// przestaje ją liczyć przy kolizjach (warunek status <> 'cancelled').
+// ---------------------------------------------------------------------
+export async function cancelReservation(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Twoje konto nie ma profilu w aplikacji." };
+
+  const reservation = await getOwnReservation(String(formData.get("id") ?? ""), user);
+  if (!reservation) return { error: "Nie znaleziono rezerwacji." };
+  if (reservation.status !== "planned") {
+    return { error: "Można anulować tylko rezerwację, której auto nie zostało odebrane." };
+  }
+
+  // Warunek status = 'planned': jeśli w tej samej chwili auto zostało
+  // odebrane w innej karcie, anulowanie nic nie zmieni.
+  const { data, error } = await createAdminClient()
+    .from("reservations")
+    .update({ status: "cancelled" })
+    .eq("id", reservation.id)
+    .eq("status", "planned")
+    .select("id");
+
+  if (error) return { error: translateDbError(error) };
+  if (!data || data.length === 0) {
+    return { error: "Można anulować tylko rezerwację, której auto nie zostało odebrane." };
+  }
+
+  revalidatePath("/");
+  redirect("/?done=cancelled");
+}
+
 // Błędy z bazy → zrozumiałe komunikaty po polsku.
 function translateDbError(error: { code?: string; message: string }): string {
   if (error.message.includes("no_car_overlap")) {

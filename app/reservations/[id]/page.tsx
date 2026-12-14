@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { CancelButton } from "@/components/cancel-button";
 import { PickupForm, ReturnForm } from "@/components/odometer-forms";
 import { PageShell } from "@/components/page-shell";
 import { Button } from "@/components/ui/button";
@@ -33,13 +34,21 @@ export default async function ReservationPage({
   let body: React.ReactNode;
   if (r.status === "planned") {
     const blocker = await getPickupBlocker(r, now);
-    body = blocker ? (
-      <p className="rounded-md bg-muted p-3 text-sm">{blocker}</p>
-    ) : (
-      <PickupForm id={r.id} suggested={await getSuggestedOdometer(r)} />
+    body = (
+      <>
+        {blocker ? (
+          <p className="rounded-md bg-muted p-3 text-sm">{blocker}</p>
+        ) : (
+          <PickupForm id={r.id} suggested={await getSuggestedOdometer(r)} />
+        )}
+        {/* Np. gdy poprzedni kierowca nie oddał auta: można zwolnić termin. */}
+        <CancelButton id={r.id} />
+      </>
     );
   } else if (r.status === "active") {
     body = <ReturnForm id={r.id} start={r.odometer_start ?? 0} />;
+  } else if (r.status === "cancelled") {
+    body = <p className="text-sm text-muted-foreground">Rezerwacja anulowana.</p>;
   } else {
     body = <p className="text-sm text-muted-foreground">Rezerwacja zakończona.</p>;
   }

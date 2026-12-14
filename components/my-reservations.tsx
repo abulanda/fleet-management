@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CancelButton } from "@/components/cancel-button";
 import { Button } from "@/components/ui/button";
 import { isPickupTime } from "@/lib/reservations";
 import { formatRange } from "@/lib/time";
@@ -19,7 +20,7 @@ function statusLabel(r: MyReservation, now: Date) {
 }
 
 // Sekcja „Moje rezerwacje”. Przycisk „Odbierz” pojawia się 10 minut przed
-// startem, „Zwróć” — gdy auto jest odebrane. Anulowanie dojdzie w kroku 5.
+// startem, „Zwróć” — gdy auto jest odebrane, „Anuluj” — dopóki nie jest odebrane.
 export function MyReservations({
   reservations,
   now,
@@ -57,6 +58,11 @@ export function MyReservations({
               <Button asChild className="mt-2 h-11 w-full">
                 <Link href={`/reservations/${r.id}`}>Odbierz</Link>
               </Button>
+            )}
+            {r.status === "planned" && (
+              <div className="mt-2">
+                <CancelButton id={r.id} />
+              </div>
             )}
           </div>
         );
