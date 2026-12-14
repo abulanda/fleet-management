@@ -1,25 +1,33 @@
 import { CarCard } from "@/components/car-card";
 import { LogoutButton } from "@/components/logout-button";
 import { MyReservations, type MyReservation } from "@/components/my-reservations";
+import { PageShell } from "@/components/page-shell";
 import { getCurrentUser } from "@/lib/auth";
 import type { OccupancyRow } from "@/lib/car-status";
 import { createClient } from "@/lib/supabase/server";
+import { formatRange } from "@/lib/time";
 
 // Ekran główny (analiza p. 4, funkcja 1): moje rezerwacje + lista aut ze statusem.
 // To komponent serwerowy: działa na serwerze przy każdym wejściu, czyta dane
 // z bazy jako zalogowana osoba (z RLS) i wysyła do przeglądarki gotowy HTML.
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  // ?reserved=<id> — ustawiane po udanej rezerwacji, żeby pokazać potwierdzenie
+  searchParams: Promise<{ reserved?: string }>;
+}) {
+  const { reserved } = await searchParams;
   const user = await getCurrentUser();
   const now = new Date();
 
   if (!user) {
     return (
-      <Shell header={<LogoutButton />}>
+      <PageShell header={<LogoutButton />}>
         <p className="text-sm">
           To konto nie ma jeszcze profilu w aplikacji. Skontaktuj się z
           administratorem.
         </p>
-      </Shell>
+      </PageShell>
     );
   }
 
@@ -59,8 +67,11 @@ export default async function HomePage() {
       car_name: (r.cars as unknown as { name: string } | null)?.name ?? "",
     }));
 
+  // Potwierdzenie rezerwacji: szukamy jej wśród MOICH rezerwacji.
+  const confirmed = reserved ? mine.find((r) => r.id === reserved) : undefined;
+
   return (
-    <Shell
+    <PageShell
       header={
         <div className="flex items-center gap-3">
           <span className="text-sm text-muted-foreground">{user.fullName}</span>
@@ -68,6 +79,13 @@ export default async function HomePage() {
         </div>
       }
     >
+      {confirmed && (
+        <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800">
+          Zarezerwowano: {confirmed.car_name},{" "}
+          {formatRange(new Date(confirmed.starts_at), new Date(confirmed.ends_at), now)}
+        </p>
+      )}
+
       <MyReservations reservations={mine} now={now} />
 
       <section className="flex flex-col gap-3">
@@ -83,27 +101,6 @@ export default async function HomePage() {
           />
         ))}
       </section>
-    </Shell>
-  );
-}
-
-// Wspólna rama strony: nagłówek i wąska kolumna pod telefon.
-function Shell({
-  header,
-  children,
-}: {
-  header: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <main className="min-h-screen bg-muted/40">
-      <div className="mx-auto flex max-w-md flex-col gap-6 p-4">
-        <header className="flex items-center justify-between gap-2">
-          <h1 className="text-lg font-bold">Auta służbowe</h1>
-          {header}
-        </header>
-        {children}
-      </div>
-    </main>
+    </PageShell>
   );
 }

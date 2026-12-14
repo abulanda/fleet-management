@@ -1,0 +1,109 @@
+"use server";
+
+// AKCJE SERWEROWE — jedyne miejsce, w którym aplikacja zapisuje dane (decyzja I.4).
+// Każda akcja:
+//  1. sama ustala, kto jest zalogowany (nigdy nie ufa user_id z formularza),
+//  2. sprawdza reguły z analizy (p. 5), których nie pilnuje baza,
+//  3. zapisuje kluczem serwisowym; ograniczenia w bazie (kolizje, liczniki)
+//     działają niezależnie i są ostatnią linią obrony.
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth";
+import { OTHER_PURPOSE, PURPOSES } from "@/lib/purposes";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { fromWarsawInput } from "@/lib/time";
+
+// Tolerancja dla startu „teraz” (decyzja 5.1): formularz wysłany chwilę
+// po otwarciu nie może zostać odrzucony za start w przeszłości.
+const START_TOLERANCE_MS = 10 * 60 * 1000;
+
+export type FormState = { error: string | null };
+
+export async function createReservation(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  // 1. Kto rezerwuje? Rezerwacja zawsze na siebie (4.4).
+  const user = await getCurrentUser();
+  if (!user) return { error: "Twoje konto nie ma profilu w aplikacji." };
+
+  // 2. Odczyt i sprawdzenie pól formularza.
+  const carId = String(formData.get("car_id") ?? "");
+  const startsAt = fromWarsawInput(String(formData.get("starts_at") ?? ""));
+  const endsAt = fromWarsawInput(String(formData.get("ends_at") ?? ""));
+  const purposeChoice = String(formData.get("purpose") ?? "");
+  const purposeOther = String(formData.get("purpose_other") ?? "").trim();
+  const notes = String(formData.get("notes") ?? "").trim();
+
+  if (!carId) return { error: "Wybierz auto." };
+  if (!startsAt || !endsAt) return { error: "Podaj poprawną datę i godzinę początku i końca." };
+
+  // Cel obowiązkowy (4.3): z listy albo wpisany po wybraniu „Inne”.
+  let purpose: string;
+  if (purposeChoice === OTHER_PURPOSE) {
+    if (!purposeOther) return { error: "Wpisz cel wyjazdu." };
+    purpose = purposeOther.slice(0, 200);
+  } else if (PURPOSES.includes(purposeChoice)) {
+    purpose = purposeChoice;
+  } else {
+    return { error: "Wybierz cel wyjazdu." };
+  }
+
+  // 3. Reguły z analizy (p. 5).
+  const now = Date.now();
+  if (endsAt <= startsAt) {
+    return { error: "Koniec musi być później niż początek." };
+  }
+  if (startsAt.getTime() < now - START_TOLERANCE_MS) {
+    return { error: "Początek nie może być w przeszłości." };
+  }
+
+  const admin = createAdminClient();
+
+  // Niezamknięty zwrot po terminie blokuje nowe rezerwacje (p. 5, przeciw P9).
+  const { data: overdue } = await admin
+    .from("reservations")
+    .select("id")
+    .eq("user_id", user.id)
+    .eq("status", "active")
+    .lt("ends_at", new Date(now).toISOString())
+    .limit(1);
+  if (overdue && overdue.length > 0) {
+    return { error: "Najpierw zwróć auto, które masz po terminie." };
+  }
+
+  // 4. Zapis. Kolizje sprawdza baza (no_car_overlap, no_driver_overlap) —
+  //    także gdy dwie osoby klikną „Zarezerwuj” w tej samej chwili.
+  const { data, error } = await admin
+    .from("reservations")
+    .insert({
+      car_id: carId,
+      user_id: user.id, // z sesji, nie z formularza (I.8)
+      type: "trip",
+      starts_at: startsAt.toISOString(),
+      ends_at: endsAt.toISOString(),
+      purpose,
+      notes: notes ? notes.slice(0, 500) : null,
+    })
+    .select("id")
+    .single();
+
+  if (error) return { error: translateDbError(error) };
+
+  // 5. Odśwież ekran główny i wróć na niego z potwierdzeniem.
+  revalidatePath("/");
+  redirect(`/?reserved=${data.id}`);
+}
+
+// Błędy z bazy → zrozumiałe komunikaty po polsku.
+function translateDbError(error: { code?: string; message: string }): string {
+  if (error.message.includes("no_car_overlap")) {
+    return "Auto jest zajęte w tym czasie. Wybierz inną godzinę albo inne auto.";
+  }
+  if (error.message.includes("no_driver_overlap")) {
+    return "Masz już inną rezerwację w tym czasie.";
+  }
+  if (error.code === "23503") return "Wybrane auto nie istnieje.";
+  return "Nie udało się zapisać rezerwacji. Spróbuj ponownie.";
+}
