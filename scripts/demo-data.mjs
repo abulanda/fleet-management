@@ -58,9 +58,17 @@ async function main(variant) {
         service(tra, 3, 27),                          // wolne do serwisu
       ];
 
-  const { error } = await s.from("reservations").insert(rows, { defaultToNull: false });
-  if (error) throw new Error(error.message);
-  console.log(`Wstawiono wariant ${variant.toUpperCase()} (${rows.length} wpisy). Odśwież stronę.`);
+  // Po jednym wierszu: wiersz kolidujący z prawdziwymi rezerwacjami (np. z Twoich
+  // testów) jest pomijany, a reszta i tak się wstawia. Prawdziwych danych nie ruszamy.
+  const label = (r) => `${cars.find((c) => c.id === r.car_id).name}, ${r.type === "service" ? "serwis" : people.find((p) => p.id === r.user_id).full_name}`;
+  let inserted = 0;
+  for (const row of rows) {
+    const { error } = await s.from("reservations").insert(row);
+    if (!error) inserted++;
+    else if (error.code === "23P01") console.log(`Pominięto (koliduje z istniejącą rezerwacją): ${label(row)}`);
+    else throw new Error(error.message);
+  }
+  console.log(`Wstawiono wariant ${variant.toUpperCase()}: ${inserted} z ${rows.length} wpisów. Odśwież stronę.`);
 }
 
 const variant = process.argv[2];

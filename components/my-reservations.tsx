@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { isPickupTime } from "@/lib/reservations";
 import { formatRange } from "@/lib/time";
 
 export type MyReservation = {
@@ -15,8 +18,8 @@ function statusLabel(r: MyReservation, now: Date) {
   return { text: "Odebrana", color: "text-amber-600" };
 }
 
-// Sekcja „Moje rezerwacje”. Na razie tylko do odczytu:
-// przyciski Odbierz / Zwróć / Anuluj dojdą w krokach 4–5.
+// Sekcja „Moje rezerwacje”. Przycisk „Odbierz” pojawia się 10 minut przed
+// startem, „Zwróć” — gdy auto jest odebrane. Anulowanie dojdzie w kroku 5.
 export function MyReservations({
   reservations,
   now,
@@ -44,6 +47,16 @@ export function MyReservations({
             </span>
             {r.purpose && (
               <span className="text-sm text-muted-foreground">{r.purpose}</span>
+            )}
+            {r.status === "active" && (
+              <Button asChild className="mt-2 h-11 w-full">
+                <Link href={`/reservations/${r.id}`}>Zwróć</Link>
+              </Button>
+            )}
+            {r.status === "planned" && isPickupTime(r.starts_at, r.ends_at, now) && (
+              <Button asChild className="mt-2 h-11 w-full">
+                <Link href={`/reservations/${r.id}`}>Odbierz</Link>
+              </Button>
             )}
           </div>
         );

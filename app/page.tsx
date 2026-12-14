@@ -13,10 +13,10 @@ import { formatRange } from "@/lib/time";
 export default async function HomePage({
   searchParams,
 }: {
-  // ?reserved=<id> — ustawiane po udanej rezerwacji, żeby pokazać potwierdzenie
-  searchParams: Promise<{ reserved?: string }>;
+  // ?reserved=<id> po rezerwacji, ?done=picked|returned po odbiorze i zwrocie
+  searchParams: Promise<{ reserved?: string; done?: string }>;
 }) {
-  const { reserved } = await searchParams;
+  const { reserved, done } = await searchParams;
   const user = await getCurrentUser();
   const now = new Date();
 
@@ -83,6 +83,17 @@ export default async function HomePage({
         <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800">
           Zarezerwowano: {confirmed.car_name},{" "}
           {formatRange(new Date(confirmed.starts_at), new Date(confirmed.ends_at), now)}
+        </p>
+      )}
+
+      {done === "picked" && (
+        <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800">
+          Odbiór zapisany. Szerokiej drogi!
+        </p>
+      )}
+      {done === "returned" && (
+        <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800">
+          Zwrot zapisany. Dziękujemy!
         </p>
       )}
 

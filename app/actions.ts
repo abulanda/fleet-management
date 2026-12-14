@@ -13,6 +13,12 @@ import { getCurrentUser } from "@/lib/auth";
 import { OTHER_PURPOSE, PURPOSES } from "@/lib/purposes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fromWarsawInput } from "@/lib/time";
+import {
+  getOwnReservation,
+  getPickupBlocker,
+  getSuggestedOdometer,
+  parseOdometer,
+} from "@/lib/reservations";
 
 // Tolerancja dla startu „teraz” (decyzja 5.1): formularz wysłany chwilę
 // po otwarciu nie może zostać odrzucony za start w przeszłości.
@@ -96,6 +102,97 @@ export async function createReservation(
   redirect(`/?reserved=${data.id}`);
 }
 
+// ---------------------------------------------------------------------
+// ODBIÓR AUTA (analiza p. 4, funkcja 3; p. 5; decyzje 4.1, I.2, I.5, I.7, I.8)
+// ---------------------------------------------------------------------
+export async function pickUpCar(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Twoje konto nie ma profilu w aplikacji." };
+
+  // Rezerwacja musi należeć do zalogowanej osoby (I.8).
+  const reservation = await getOwnReservation(String(formData.get("id") ?? ""), user);
+  if (!reservation) return { error: "Nie znaleziono rezerwacji." };
+
+  const now = new Date();
+  const blocker = await getPickupBlocker(reservation, now);
+  if (blocker) return { error: blocker };
+
+  // Licznik: nie mniejszy niż przy ostatnim zwrocie. Podpowiedź liczona
+  // od nowa w chwili kliknięcia, nie ta z chwili otwarcia strony (4.1).
+  const odometer = parseOdometer(formData.get("odometer"));
+  if (odometer === null) return { error: "Podaj stan licznika (pełne kilometry)." };
+  const suggested = await getSuggestedOdometer(reservation);
+  if (odometer < suggested) {
+    return {
+      error: `Licznik nie może być mniejszy niż przy ostatnim zwrocie (${suggested} km). Jeśli tamten wpis jest błędny, zgłoś to administratorowi.`,
+    };
+  }
+
+  // Zapis. Warunek status = 'planned' i unikalne indeksy w bazie chronią
+  // przed dwoma jednoczesnymi odbiorami (I.5, I.7).
+  const { data, error } = await createAdminClient()
+    .from("reservations")
+    .update({
+      status: "active",
+      picked_up_at: now.toISOString(),
+      odometer_suggested: suggested, // do raportu rozbieżności
+      odometer_start: odometer,
+    })
+    .eq("id", reservation.id)
+    .eq("status", "planned")
+    .select("id");
+
+  if (error) return { error: translateDbError(error) };
+  if (!data || data.length === 0) return { error: "Ta rezerwacja nie czeka już na odbiór." };
+
+  revalidatePath("/");
+  redirect("/?done=picked");
+}
+
+// ---------------------------------------------------------------------
+// ZWROT AUTA (analiza p. 4, funkcja 3; p. 5; decyzja I.1)
+// ---------------------------------------------------------------------
+export async function returnCar(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Twoje konto nie ma profilu w aplikacji." };
+
+  const reservation = await getOwnReservation(String(formData.get("id") ?? ""), user);
+  if (!reservation) return { error: "Nie znaleziono rezerwacji." };
+  if (reservation.status !== "active") return { error: "To auto nie jest odebrane." };
+
+  const odometer = parseOdometer(formData.get("odometer"));
+  if (odometer === null) return { error: "Podaj stan licznika (pełne kilometry)." };
+  if (odometer < (reservation.odometer_start ?? 0)) {
+    return {
+      error: `Licznik nie może być mniejszy niż przy odbiorze (${reservation.odometer_start} km).`,
+    };
+  }
+
+  // returned_at = teraz. Zwrot przed końcem rezerwacji od razu zwalnia auto (I.1).
+  const { data, error } = await createAdminClient()
+    .from("reservations")
+    .update({
+      status: "closed",
+      returned_at: new Date().toISOString(),
+      odometer_end: odometer,
+    })
+    .eq("id", reservation.id)
+    .eq("status", "active")
+    .select("id");
+
+  if (error) return { error: translateDbError(error) };
+  if (!data || data.length === 0) return { error: "To auto zostało już zwrócone." };
+
+  revalidatePath("/");
+  redirect("/?done=returned");
+}
+
 // Błędy z bazy → zrozumiałe komunikaty po polsku.
 function translateDbError(error: { code?: string; message: string }): string {
   if (error.message.includes("no_car_overlap")) {
@@ -103,6 +200,15 @@ function translateDbError(error: { code?: string; message: string }): string {
   }
   if (error.message.includes("no_driver_overlap")) {
     return "Masz już inną rezerwację w tym czasie.";
+  }
+  if (error.message.includes("one_active_per_car")) {
+    return "Ktoś właśnie odebrał to auto.";
+  }
+  if (error.message.includes("one_active_per_driver")) {
+    return "Najpierw zwróć auto, które masz odebrane.";
+  }
+  if (error.message.includes("odometer_end_not_less")) {
+    return "Licznik nie może być mniejszy niż przy odbiorze.";
   }
   if (error.code === "23503") return "Wybrane auto nie istnieje.";
   return "Nie udało się zapisać rezerwacji. Spróbuj ponownie.";
