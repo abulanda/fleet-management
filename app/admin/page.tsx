@@ -76,7 +76,12 @@ export default async function AdminPage({
         </Button>
       }
     >
-      <h2 className="text-xl font-semibold">Panel administratora</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-xl font-semibold">Panel administratora</h2>
+        <Button asChild variant="outline" size="sm">
+          <Link href="/admin/report">Raport miesięczny</Link>
+        </Button>
+      </div>
 
       {done === "service" && (
         <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800">
