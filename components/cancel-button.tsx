@@ -2,15 +2,30 @@
 
 // Anulowanie w dwóch krokach: „Anuluj rezerwację” → „Na pewno?” Tak / Nie.
 // Chroni przed przypadkowym dotknięciem na telefonie. Zapis robi akcja
-// serwerowa cancelReservation.
+// serwerowa: domyślnie cancelReservation (pracownik), w panelu administratora
+// przekazywana jest akcja administracyjna.
 
 import { useActionState, useState } from "react";
-import { cancelReservation } from "@/app/actions";
+import { cancelReservation, type FormState } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 
-export function CancelButton({ id }: { id: string }) {
-  const [state, action, pending] = useActionState(cancelReservation, { error: null });
+export function CancelButton({
+  id,
+  label = "Anuluj rezerwację",
+  doneText = "Anulowano.",
+  action: serverAction = cancelReservation,
+}: {
+  id: string;
+  label?: string;
+  doneText?: string;
+  action?: (previous: FormState, formData: FormData) => Promise<FormState>;
+}) {
+  const [state, action, pending] = useActionState(serverAction, { error: null });
   const [confirming, setConfirming] = useState(false);
+
+  if (state.done) {
+    return <p className="text-sm text-muted-foreground">{doneText}</p>;
+  }
 
   if (!confirming) {
     return (
@@ -20,7 +35,7 @@ export function CancelButton({ id }: { id: string }) {
         className="h-11 w-full"
         onClick={() => setConfirming(true)}
       >
-        Anuluj rezerwację
+        {label}
       </Button>
     );
   }
@@ -28,10 +43,10 @@ export function CancelButton({ id }: { id: string }) {
   return (
     <form action={action} className="flex flex-col gap-2">
       <input type="hidden" name="id" value={id} />
-      <p className="text-sm">Na pewno anulować tę rezerwację?</p>
+      <p className="text-sm">Na pewno? Tej operacji nie można cofnąć.</p>
       <div className="flex gap-2">
         <Button type="submit" variant="destructive" className="h-11 flex-1" disabled={pending}>
-          {pending ? "Anuluję…" : "Tak, anuluj"}
+          {pending ? "Zapisuję…" : "Tak"}
         </Button>
         <Button
           type="button"

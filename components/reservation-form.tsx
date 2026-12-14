@@ -12,19 +12,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { OccupancyRow } from "@/lib/car-status";
 import { OTHER_PURPOSE, PURPOSES } from "@/lib/purposes";
-import { dayKey, formatRange } from "@/lib/time";
+import { addHoursToInput as addHours, dayKey, formatRange } from "@/lib/time";
 
 type Car = { id: string; name: string; plate: string };
-
-// --- Szybki wybór końca. Działa na tekście "RRRR-MM-DDTGG:MM" (czas polski),
-//     bez stref czasowych urządzenia: traktujemy go jak „zegar ścienny”.
-function addHours(value: string, hours: number): string {
-  const [date, time] = value.split("T");
-  const [y, m, d] = date.split("-").map(Number);
-  const [h, min] = time.split(":").map(Number);
-  const shifted = new Date(Date.UTC(y, m - 1, d, h + hours, min));
-  return shifted.toISOString().slice(0, 16);
-}
 
 const selectClass =
   "flex h-11 w-full rounded-md border border-input bg-background px-3 text-base shadow-sm";

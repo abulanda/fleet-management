@@ -325,6 +325,14 @@ Plan zaproponował Claude Code: Next.js (App Router) + Supabase + Vercel, start 
 - Decyzja: osobny plik `03_grants.sql` z jawnymi uprawnieniami: zalogowany użytkownik tylko odczytuje, akcje serwerowe odczytują i zapisują, niezalogowany nie ma żadnych praw. Wniosek: założenia AI o domyślnej konfiguracji usług trzeba sprawdzać testem, a nie przyjmować.
 - Weryfikacja: `scripts/db-tests.mjs` daje 33 OK i 0 FAIL. Dodatkowo 20 powtórzeń testu jednoczesnych rezerwacji: zawsze przechodzi dokładnie jedna.
 
+### I.10 Okrojony panel administratora
+
+- Propozycja AI: pełna funkcja 4 w dwóch podkrokach: blokady serwisowe, anulowanie, zamykanie cudzych zwrotów, korekta licznika oraz dwa znaczniki w bazie (zwrot zamknięty przez administratora, licznik poprawiony) do raportu.
+- Uwaga (Ja): czy to w ogóle powinno być w MVP? Zadanie tego nie wymaga.
+- Odpowiedź (Claude Code): całkiem wyciąć się nie da, bo nasze reguły potrzebują wyjścia awaryjnego. Niezamknięty zwrot blokuje odbiór auta na zawsze (5.3), a bez blokady serwisowej auto w warsztacie wygląda na wolne. Korekta licznika jest rzadka i w MVP można ją zrobić w panelu Supabase.
+- Decyzja: w MVP zostają zamykanie cudzych zwrotów, blokady serwisowe (dodaj, zakończ teraz, anuluj) i anulowanie dowolnej rezerwacji przed odbiorem. Bez zmian w bazie. Korekta licznika i znaczniki trafiają na później. Kolizji serwisu z rezerwacjami aplikacja nie anuluje sama: pokazuje listę, a administrator anuluje świadomie.
+- Ograniczenie (do README): raport nie odróżni zwrotu zamkniętego przez administratora, więc miara 1 może wyglądać lepiej niż w rzeczywistości.
+
 ---
 
 ## Uwagi przekrojowe

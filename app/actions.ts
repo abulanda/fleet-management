@@ -13,6 +13,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { OTHER_PURPOSE, PURPOSES } from "@/lib/purposes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fromWarsawInput } from "@/lib/time";
+import { translateDbError } from "@/lib/db-errors";
 import {
   getOwnReservation,
   getPickupBlocker,
@@ -24,7 +25,20 @@ import {
 // po otwarciu nie może zostać odrzucony za start w przeszłości.
 const START_TOLERANCE_MS = 10 * 60 * 1000;
 
-export type FormState = { error: string | null };
+// Wynik akcji formularza: komunikat błędu albo (bez przekierowania) informacja,
+// że operacja się udała; conflicts — kolizje serwisu z rezerwacjami (panel).
+export type FormState = {
+  error: string | null;
+  done?: boolean;
+  conflicts?: Conflict[];
+};
+
+export type Conflict = {
+  id: string;
+  driver: string;
+  range: string;
+  picked_up: boolean;
+};
 
 export async function createReservation(
   _previous: FormState,
@@ -228,25 +242,4 @@ export async function cancelReservation(
 
   revalidatePath("/");
   redirect("/?done=cancelled");
-}
-
-// Błędy z bazy → zrozumiałe komunikaty po polsku.
-function translateDbError(error: { code?: string; message: string }): string {
-  if (error.message.includes("no_car_overlap")) {
-    return "Auto jest zajęte w tym czasie. Wybierz inną godzinę albo inne auto.";
-  }
-  if (error.message.includes("no_driver_overlap")) {
-    return "Masz już inną rezerwację w tym czasie.";
-  }
-  if (error.message.includes("one_active_per_car")) {
-    return "Ktoś właśnie odebrał to auto.";
-  }
-  if (error.message.includes("one_active_per_driver")) {
-    return "Najpierw zwróć auto, które masz odebrane.";
-  }
-  if (error.message.includes("odometer_end_not_less")) {
-    return "Licznik nie może być mniejszy niż przy odbiorze.";
-  }
-  if (error.code === "23503") return "Wybrane auto nie istnieje.";
-  return "Nie udało się zapisać rezerwacji. Spróbuj ponownie.";
 }

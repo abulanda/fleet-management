@@ -110,3 +110,13 @@ export function fromWarsawInput(value: string): Date | null {
   const date = new Date(result);
   return toWarsawInput(date) === value ? date : null;
 }
+
+// Przesunięcie wartości pola formularza ("RRRR-MM-DDTGG:MM", czas polski)
+// o podaną liczbę godzin. Liczymy na „zegarze ściennym”, bez stref czasowych
+// urządzenia, więc wynik nie zależy od ustawień telefonu.
+export function addHoursToInput(value: string, hours: number): string {
+  const [date, time] = value.split("T");
+  const [y, m, d] = date.split("-").map(Number);
+  const [h, min] = time.split(":").map(Number);
+  return new Date(Date.UTC(y, m - 1, d, h + hours, min)).toISOString().slice(0, 16);
+}

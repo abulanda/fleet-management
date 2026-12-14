@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
 export type Role = "employee" | "admin";
@@ -30,4 +30,12 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
 
   if (!profile) return null;
   return { id: userId, fullName: profile.full_name, role: profile.role };
+}
+
+// Strony administratora: zalogowana osoba z rolą admin, w przeciwnym razie 404
+// (pracownik nie dowie się nawet, że taka strona istnieje).
+export async function requireAdmin(): Promise<CurrentUser> {
+  const user = await getCurrentUser();
+  if (!user || user.role !== "admin") notFound();
+  return user;
 }

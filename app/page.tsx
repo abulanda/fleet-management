@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { CarCard } from "@/components/car-card";
+import { Button } from "@/components/ui/button";
 import { LogoutButton } from "@/components/logout-button";
 import { MyReservations, type MyReservation } from "@/components/my-reservations";
 import { PageShell } from "@/components/page-shell";
@@ -75,6 +77,12 @@ export default async function HomePage({
       header={
         <div className="flex items-center gap-3">
           <span className="text-sm text-muted-foreground">{user.fullName}</span>
+          {/* Link tylko dla administratora; sam panel i tak sprawdza rolę. */}
+          {user.role === "admin" && (
+            <Button asChild variant="outline" size="sm">
+              <Link href="/admin">Panel</Link>
+            </Button>
+          )}
           <LogoutButton />
         </div>
       }
