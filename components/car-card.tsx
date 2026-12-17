@@ -8,7 +8,7 @@ import {
 } from "@/lib/car-status";
 import { formatRange, formatTime, formatUntil, isSameDay } from "@/lib/time";
 
-type Car = { id: string; name: string; plate: string };
+type Car = { id: string; name: string; plate: string; image_url: string | null };
 
 // Kolor kropki i tekst statusu dla każdego rodzaju statusu.
 function describeStatus(status: CarStatus, now: Date) {
@@ -58,6 +58,16 @@ export function CarCard({
 
   return (
     <div className="rounded-lg border bg-card p-4 flex flex-col gap-3">
+      {/* Zwykły <img>: zdjęcie jest już zmniejszone przy wgrywaniu. */}
+      {car.image_url && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={car.image_url}
+          alt={car.name}
+          className="h-40 w-full rounded-md object-cover"
+          referrerPolicy="no-referrer"
+        />
+      )}
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="font-semibold">{car.name}</h3>
         <span className="text-sm text-muted-foreground">{car.plate}</span>

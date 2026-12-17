@@ -15,7 +15,7 @@ import { formatRange } from "@/lib/time";
 export default async function HomePage({
   searchParams,
 }: {
-  // ?reserved=<id> po rezerwacji, ?done=picked|returned|cancelled po odbiorze, zwrocie, anulowaniu
+  // ?reserved=<id> po rezerwacji, ?done=reserved_other|picked|returned|cancelled po rezerwacji dla kogoś, odbiorze, zwrocie, anulowaniu
   searchParams: Promise<{ reserved?: string; done?: string }>;
 }) {
   const { reserved, done } = await searchParams;
@@ -37,7 +37,7 @@ export default async function HomePage({
 
   // Trzy zapytania naraz (Promise.all), żeby nie czekać na każde po kolei.
   const [carsResult, occupancyResult, mineResult] = await Promise.all([
-    supabase.from("cars").select("id, name, plate").order("name"),
+    supabase.from("cars").select("id, name, plate, image_url").order("name"),
     // Zajętość wszystkich aut: widok bez liczników, celu i uwag (I.3).
     supabase.from("occupancy").select("*"),
     // Moje rezerwacje: tabela reservations, RLS i tak zwraca tylko moje.
@@ -97,6 +97,11 @@ export default async function HomePage({
       {done === "picked" && (
         <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800">
           Odbiór zapisany. Szerokiej drogi!
+        </p>
+      )}
+      {done === "reserved_other" && (
+        <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800">
+          Zarezerwowano dla wybranej osoby. Rezerwacja jest na jej koncie.
         </p>
       )}
       {done === "cancelled" && (

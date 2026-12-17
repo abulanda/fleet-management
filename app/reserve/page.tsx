@@ -19,11 +19,12 @@ export default async function ReservePage({
   const { car } = await searchParams;
   const supabase = await createClient();
 
-  const [carsResult, occupancyResult] = await Promise.all([
+  const [carsResult, occupancyResult, peopleResult] = await Promise.all([
     supabase.from("cars").select("id, name, plate").order("name"),
     supabase.from("occupancy").select("*"),
+    supabase.from("profiles").select("id, full_name").order("full_name"),
   ]);
-  if (carsResult.error || occupancyResult.error) {
+  if (carsResult.error || occupancyResult.error || peopleResult.error) {
     throw new Error("Nie udało się wczytać danych. Odśwież stronę.");
   }
 
@@ -35,6 +36,8 @@ export default async function ReservePage({
       <h2 className="text-xl font-semibold">Rezerwacja</h2>
       <ReservationForm
         cars={cars}
+        people={peopleResult.data}
+        currentUserId={user.id}
         occupancy={occupancyResult.data as OccupancyRow[]}
         defaultCarId={defaultCarId}
         defaultStart={toWarsawInput(new Date())}

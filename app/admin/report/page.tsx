@@ -1,64 +1,59 @@
 import Link from "next/link";
 import { PageShell } from "@/components/page-shell";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { requireAdmin } from "@/lib/auth";
 import {
   discrepancy,
   distance,
-  isMonth,
+  fuelCost,
   isOverdue,
-  monthLabel,
+  monthDays,
   monthOf,
-  monthRange,
+  parseRange,
   shiftMonth,
   sumBy,
-  type Trip,
 } from "@/lib/report";
-import { createClient } from "@/lib/supabase/server";
+import { loadTrips } from "@/lib/report-data";
 import { formatUntil } from "@/lib/time";
 
-// Raport miesięczny (analiza p. 4, funkcja 5): przejazdy, km na auto i osobę,
+// Raport (analiza p. 4, funkcja 5): przejazdy, km i koszt paliwa na auto i osobę,
 // lista problemów. Tylko do odczytu, tylko dla administratora (kierownik,
-// księgowość). Adres /admin/report?month=2026-12.
+// księgowość). Adres /admin/report?from=2026-12-01&to=2026-12-31.
 
 const km = (n: number) => `${n.toLocaleString("pl-PL")} km`;
+const zl = (n: number) =>
+  `${n.toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`;
 const dateFormat = new Intl.DateTimeFormat("pl-PL", {
   timeZone: "Europe/Warsaw",
   day: "2-digit",
   month: "2-digit",
+  year: "numeric",
 });
 
 export default async function ReportPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string }>;
+  searchParams: Promise<{ from?: string; to?: string }>;
 }) {
   await requireAdmin();
   const now = new Date();
-  const { month: param } = await searchParams;
-  const month = isMonth(param) ? param : monthOf(now);
-  const { from, to } = monthRange(month);
+  const params = await searchParams;
+  // Bez dat w adresie: bieżący miesiąc.
+  const current = monthDays(monthOf(now));
+  const requested = parseRange(params.from, params.to);
+  const invalid = !requested && Boolean(params.from || params.to);
+  const range = requested ?? parseRange(current.from, current.to)!;
+  const monthHref = (by: number) => {
+    const days = monthDays(shiftMonth(range.from.slice(0, 7), by));
+    return `/admin/report?from=${days.from}&to=${days.to}`;
+  };
 
-  // Wyjazdy odebrane w tym miesiącu (zamknięte i jeszcze niezwrócone).
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("reservations")
-    .select(
-      "id, picked_up_at, ends_at, returned_at, status, purpose, odometer_suggested, odometer_start, odometer_end, cars(name), profiles(full_name)",
-    )
-    .eq("type", "trip")
-    .in("status", ["active", "closed"])
-    .gte("picked_up_at", from.toISOString())
-    .lt("picked_up_at", to.toISOString())
-    .order("picked_up_at");
-  if (error) throw new Error("Nie udało się wczytać raportu. Odśwież stronę.");
-
-  const trips: Trip[] = data.map((r) => ({
-    ...r,
-    status: r.status as Trip["status"],
-    car: (r.cars as unknown as { name: string } | null)?.name ?? "?",
-    driver: (r.profiles as unknown as { full_name: string } | null)?.full_name ?? "?",
-  }));
+  const trips = await loadTrips(range.start, range.end);
+  const costs = trips.map(fuelCost);
+  const totalCost = costs.reduce((sum, c) => sum + (c.value ?? 0), 0);
+  const withoutCost = costs.filter((c) => c.value === null).length;
 
   const discrepancies = trips.filter((t) => discrepancy(t) > 0);
   const overdue = trips.filter((t) => isOverdue(t, now));
@@ -73,20 +68,64 @@ export default async function ReportPage({
         </Button>
       }
     >
+      <h2 className="text-xl font-semibold">Raport</h2>
+
+      {/* Zwykły formularz GET: daty trafiają do adresu strony. */}
+      <form
+        key={`${range.from}-${range.to}`}
+        className="grid grid-cols-2 items-end gap-3 sm:grid-cols-4"
+      >
+        <div className="grid gap-2">
+          <Label htmlFor="from">Od</Label>
+          <Input id="from" name="from" type="date" className="h-11" defaultValue={range.from} required />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="to">Do (włącznie)</Label>
+          <Input id="to" name="to" type="date" className="h-11" defaultValue={range.to} required />
+        </div>
+        <Button type="submit" className="h-11">
+          Pokaż
+        </Button>
+        <Button asChild variant="outline" className="h-11">
+          <a href={`/admin/report/csv?from=${range.from}&to=${range.to}`}>Pobierz CSV</a>
+        </Button>
+      </form>
+      {invalid && (
+        <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">
+          Niepoprawny zakres dat. Poniżej bieżący miesiąc.
+        </p>
+      )}
+
       <div className="flex items-center justify-between gap-2">
         <Button asChild variant="ghost" size="sm">
-          <Link href={`/admin/report?month=${shiftMonth(month, -1)}`}>‹ Poprzedni</Link>
+          <Link href={monthHref(-1)}>‹ Poprzedni miesiąc</Link>
         </Button>
-        <h2 className="text-xl font-semibold">Raport: {monthLabel(month)}</h2>
         <Button asChild variant="ghost" size="sm">
-          <Link href={`/admin/report?month=${shiftMonth(month, 1)}`}>Następny ›</Link>
+          <Link href={monthHref(1)}>Następny miesiąc ›</Link>
         </Button>
       </div>
 
       {trips.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Brak wyjazdów w tym miesiącu.</p>
+        <p className="text-sm text-muted-foreground">Brak wyjazdów w tym okresie.</p>
       ) : (
         <>
+          <Section title="Koszt paliwa">
+            <p className="text-sm">
+              Razem: <strong>{zl(totalCost)}</strong> (szacunek ze średniego spalania i średniej
+              ceny)
+            </p>
+            {withoutCost > 0 && (
+              <p className="text-sm text-amber-700">
+                * Suma nie obejmuje {withoutCost} z {trips.length} wyjazdów, bo brakuje danych (powód
+                w tabeli). Spalanie i cenę można uzupełnić w{" "}
+                <Link href="/admin/cars" className="underline">
+                  Auta i paliwo
+                </Link>
+                .
+              </p>
+            )}
+          </Section>
+
           {/* PROBLEMY — na górze, bo to one wymagają działania */}
           <Section title="Problemy">
             <p className="text-sm">
@@ -113,9 +152,9 @@ export default async function ReportPage({
             </ul>
           </Section>
 
-          <div className="grid gap-6 sm:grid-cols-2">
-            <SumTable title="Km na auto" rows={sumBy(trips, "car")} />
-            <SumTable title="Km na osobę" rows={sumBy(trips, "driver")} />
+          <div className="grid gap-6">
+            <SumTable title="Na auto" rows={sumBy(trips, "car")} />
+            <SumTable title="Na osobę" rows={sumBy(trips, "driver")} />
           </div>
 
           <Section title="Wyjazdy">
@@ -129,11 +168,13 @@ export default async function ReportPage({
                     <th className="p-2">Cel</th>
                     <th className="p-2 text-right">Licznik</th>
                     <th className="p-2 text-right">Km</th>
+                    <th className="p-2 text-right">Paliwo</th>
                   </tr>
                 </thead>
                 <tbody>
                   {trips.map((t) => {
                     const d = distance(t);
+                    const cost = fuelCost(t);
                     return (
                       <tr key={t.id} className="border-b last:border-0">
                         <td className="p-2 whitespace-nowrap">
@@ -153,6 +194,13 @@ export default async function ReportPage({
                             </span>
                           ) : (
                             d.toLocaleString("pl-PL")
+                          )}
+                        </td>
+                        <td className="p-2 text-right whitespace-nowrap">
+                          {cost.value === null ? (
+                            <span className="text-amber-700">{cost.missing}</span>
+                          ) : (
+                            zl(cost.value)
                           )}
                         </td>
                       </tr>
@@ -182,7 +230,7 @@ function SumTable({
   rows,
 }: {
   title: string;
-  rows: { name: string; km: number; trips: number }[];
+  rows: { name: string; km: number; trips: number; cost: number; noCost: number }[];
 }) {
   return (
     <Section title={title}>
@@ -193,6 +241,13 @@ function SumTable({
               <td className="p-2">{r.name}</td>
               <td className="p-2 text-right text-muted-foreground">{r.trips} wyj.</td>
               <td className="p-2 text-right font-medium whitespace-nowrap">{km(r.km)}</td>
+              <td className="p-2 text-right whitespace-nowrap">
+                {r.noCost === r.trips ? (
+                  <span className="text-amber-700">brak danych</span>
+                ) : (
+                  `${zl(r.cost)}${r.noCost > 0 ? " *" : ""}`
+                )}
+              </td>
             </tr>
           ))}
         </tbody>

@@ -2,7 +2,7 @@
 
 // AKCJE SERWEROWE — jedyne miejsce, w którym aplikacja zapisuje dane (decyzja I.4).
 // Każda akcja:
-//  1. sama ustala, kto jest zalogowany (nigdy nie ufa user_id z formularza),
+//  1. sama ustala, kto jest zalogowany (z sesji, nigdy z formularza),
 //  2. sprawdza reguły z analizy (p. 5), których nie pilnuje baza,
 //  3. zapisuje kluczem serwisowym; ograniczenia w bazie (kolizje, liczniki)
 //     działają niezależnie i są ostatnią linią obrony.
@@ -44,12 +44,14 @@ export async function createReservation(
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  // 1. Kto rezerwuje? Rezerwacja zawsze na siebie (4.4).
+  // 1. Kto rezerwuje? Każdy zalogowany, na siebie albo na inną osobę.
   const user = await getCurrentUser();
   if (!user) return { error: "Twoje konto nie ma profilu w aplikacji." };
 
   // 2. Odczyt i sprawdzenie pól formularza.
   const carId = String(formData.get("car_id") ?? "");
+  const driverId = String(formData.get("driver_id") ?? "") || user.id;
+  const forOther = driverId !== user.id;
   const startsAt = fromWarsawInput(String(formData.get("starts_at") ?? ""));
   const endsAt = fromWarsawInput(String(formData.get("ends_at") ?? ""));
   const purposeChoice = String(formData.get("purpose") ?? "");
@@ -81,16 +83,31 @@ export async function createReservation(
 
   const admin = createAdminClient();
 
+  // Osoba z formularza musi istnieć. Dalsze reguły dotyczą kierowcy,
+  // czyli osoby, na którą jest rezerwacja.
+  if (forOther) {
+    const { data: driver } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("id", driverId)
+      .maybeSingle();
+    if (!driver) return { error: "Wybierz osobę z listy." };
+  }
+
   // Niezamknięty zwrot po terminie blokuje nowe rezerwacje (p. 5, przeciw P9).
   const { data: overdue } = await admin
     .from("reservations")
     .select("id")
-    .eq("user_id", user.id)
+    .eq("user_id", driverId)
     .eq("status", "active")
     .lt("ends_at", new Date(now).toISOString())
     .limit(1);
   if (overdue && overdue.length > 0) {
-    return { error: "Najpierw zwróć auto, które masz po terminie." };
+    return {
+      error: forOther
+        ? "Ta osoba ma auto po terminie. Najpierw musi je zwrócić."
+        : "Najpierw zwróć auto, które masz po terminie.",
+    };
   }
 
   // 4. Zapis. Kolizje sprawdza baza (no_car_overlap, no_driver_overlap) —
@@ -99,7 +116,7 @@ export async function createReservation(
     .from("reservations")
     .insert({
       car_id: carId,
-      user_id: user.id, // z sesji, nie z formularza (I.8)
+      user_id: driverId, // zalogowany albo sprawdzona wyżej osoba z listy
       type: "trip",
       starts_at: startsAt.toISOString(),
       ends_at: endsAt.toISOString(),
@@ -109,11 +126,16 @@ export async function createReservation(
     .select("id")
     .single();
 
-  if (error) return { error: translateDbError(error) };
+  if (error) {
+    if (forOther && error.message.includes("no_driver_overlap")) {
+      return { error: "Ta osoba ma już inną rezerwację w tym czasie." };
+    }
+    return { error: translateDbError(error) };
+  }
 
   // 5. Odśwież ekran główny i wróć na niego z potwierdzeniem.
   revalidatePath("/");
-  redirect(`/?reserved=${data.id}`);
+  redirect(forOther ? "/?done=reserved_other" : `/?reserved=${data.id}`);
 }
 
 // ---------------------------------------------------------------------

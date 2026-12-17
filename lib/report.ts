@@ -1,7 +1,7 @@
 // Raport miesięczny (analiza p. 4, funkcja 5; miary sukcesu z p. 6).
 // Czysta logika: dostaje wyjazdy z bazy, zwraca sumy i listę problemów.
 
-import { fromWarsawInput, TIME_ZONE } from "@/lib/time";
+import { dayKey, fromWarsawInput, TIME_ZONE } from "@/lib/time";
 
 export type Trip = {
   id: string;
@@ -15,7 +15,30 @@ export type Trip = {
   odometer_end: number | null;
   car: string;
   driver: string;
+  plate: string;
+  fuelPer100km: number | null; // średnie spalanie auta
+  pricePerLiter: number | null; // średnia cena paliwa z dnia odbioru
 };
+
+export type FuelPrice = { valid_from: string; price_per_liter: number };
+
+// Cena obowiązująca w dniu odbioru. `prices` od najnowszej.
+export function priceOn(prices: FuelPrice[], pickedUpAt: string): number | null {
+  const day = dayKey(new Date(pickedUpAt));
+  return prices.find((p) => p.valid_from <= day)?.price_per_liter ?? null;
+}
+
+// Szacowany koszt paliwa: km × spalanie / 100 × cena. Gdy czegoś brakuje,
+// zamiast zera zwracamy informację, czego nie ma.
+export function fuelCost(
+  t: Trip,
+): { value: number; missing?: undefined } | { value: null; missing: string } {
+  const km = distance(t);
+  if (km === null) return { value: null, missing: "brak zwrotu" };
+  if (t.fuelPer100km === null) return { value: null, missing: "brak spalania" };
+  if (t.pricePerLiter === null) return { value: null, missing: "brak ceny paliwa" };
+  return { value: Math.round(km * t.fuelPer100km * t.pricePerLiter) / 100 };
+}
 
 // Przejechane km; null, gdy zwrot nie jest zamknięty.
 export function distance(t: Trip): number | null {
@@ -34,15 +57,18 @@ export function isOverdue(t: Trip, now: Date): boolean {
   return t.status === "active" && new Date(t.ends_at) < now;
 }
 
-// Suma km i liczba wyjazdów wg auta albo osoby. Km liczą się tylko
+// Suma km, kosztu paliwa i liczba wyjazdów wg auta albo osoby. Km liczą się tylko
 // z zamkniętych zwrotów (bez licznika końcowego nie wiadomo, ile przejechano).
 export function sumBy(trips: Trip[], key: "car" | "driver") {
-  const sums = new Map<string, { km: number; trips: number }>();
+  const sums = new Map<string, { km: number; trips: number; cost: number; noCost: number }>();
   for (const t of trips) {
     const km = distance(t);
-    const entry = sums.get(t[key]) ?? { km: 0, trips: 0 };
+    const entry = sums.get(t[key]) ?? { km: 0, trips: 0, cost: 0, noCost: 0 };
+    const cost = fuelCost(t).value;
     entry.trips += 1;
     entry.km += km ?? 0;
+    if (cost === null) entry.noCost += 1;
+    else entry.cost += cost;
     sums.set(t[key], entry);
   }
   return [...sums.entries()]
@@ -61,26 +87,26 @@ export function monthOf(date: Date): string {
   }).format(date);
 }
 
-export function isMonth(value: string | undefined): value is string {
-  return !!value && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
-}
-
 export function shiftMonth(month: string, by: number): string {
   const [y, m] = month.split("-").map(Number);
   const d = new Date(Date.UTC(y, m - 1 + by, 1));
   return d.toISOString().slice(0, 7);
 }
 
-// Początek i koniec miesiąca jako chwile (północ czasu polskiego).
-export function monthRange(month: string): { from: Date; to: Date } {
-  return {
-    from: fromWarsawInput(`${month}-01T00:00`)!,
-    to: fromWarsawInput(`${shiftMonth(month, 1)}-01T00:00`)!,
-  };
+// Pierwszy i ostatni dzień miesiąca.
+export function monthDays(month: string): { from: string; to: string } {
+  const [y, m] = month.split("-").map(Number);
+  return { from: `${month}-01`, to: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) };
 }
 
-export function monthLabel(month: string): string {
-  const [y, m] = month.split("-").map(Number);
-  return new Intl.DateTimeFormat("pl-PL", { month: "long", year: "numeric", timeZone: "UTC" })
-    .format(new Date(Date.UTC(y, m - 1, 15)));
+// Zakres dat z adresu (oba dni włącznie) → chwile w czasie polskim.
+// null, gdy data jest błędna albo początek jest po końcu.
+export function parseRange(from: string | null | undefined, to: string | null | undefined) {
+  if (!from || !to || from > to) return null;
+  const start = fromWarsawInput(`${from}T00:00`);
+  if (!start || !fromWarsawInput(`${to}T00:00`)) return null;
+  const [y, m, d] = to.split("-").map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  const end = fromWarsawInput(`${next}T00:00`);
+  return end ? { from, to, start, end } : null;
 }

@@ -76,12 +76,18 @@ export default async function AdminPage({
         </Button>
       }
     >
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-xl font-semibold">Panel administratora</h2>
+      <h2 className="text-xl font-semibold">Panel administratora</h2>
+      <nav className="flex flex-wrap gap-2">
         <Button asChild variant="outline" size="sm">
-          <Link href="/admin/report">Raport miesięczny</Link>
+          <Link href="/admin/report">Raport</Link>
         </Button>
-      </div>
+        <Button asChild variant="outline" size="sm">
+          <Link href="/admin/cars">Auta i paliwo</Link>
+        </Button>
+        <Button asChild variant="outline" size="sm">
+          <Link href="/admin/users">Użytkownicy</Link>
+        </Button>
+      </nav>
 
       {done === "service" && (
         <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800">

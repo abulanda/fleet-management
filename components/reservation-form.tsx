@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { OccupancyRow } from "@/lib/car-status";
 import { OTHER_PURPOSE, PURPOSES } from "@/lib/purposes";
-import { addHoursToInput as addHours, dayKey, formatRange } from "@/lib/time";
+import { addHoursToInput as addHours, dayKey, formatRange, fromWarsawInput } from "@/lib/time";
 
 type Car = { id: string; name: string; plate: string };
 
@@ -21,11 +21,15 @@ const selectClass =
 
 export function ReservationForm({
   cars,
+  people,
+  currentUserId,
   occupancy,
   defaultCarId,
   defaultStart,
 }: {
   cars: Car[];
+  people: { id: string; full_name: string }[];
+  currentUserId: string;
   occupancy: OccupancyRow[];
   defaultCarId: string;
   defaultStart: string; // "RRRR-MM-DDTGG:MM", teraz w czasie polskim
@@ -39,6 +43,7 @@ export function ReservationForm({
 
   // Pola kontrolowane: po błędzie wpisane wartości zostają w formularzu.
   const [carId, setCarId] = useState(defaultCarId);
+  const [driverId, setDriverId] = useState(currentUserId);
   const [start, setStart] = useState(defaultStart);
   const [end, setEnd] = useState("");
   const [purpose, setPurpose] = useState(""); // bez wartości domyślnej
@@ -61,11 +66,43 @@ export function ReservationForm({
     )
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
 
+  // Podgląd dostępności w wybranych godzinach, liczony przy każdej zmianie pól.
+  // Ostatnie słowo i tak ma baza (no_car_overlap) w chwili zapisu.
+  const from = fromWarsawInput(start);
+  const to = fromWarsawInput(end);
+  const validTimes = from !== null && to !== null && to > from;
+  const isTaken = (id: string) =>
+    validTimes &&
+    occupancy.some(
+      (r) => r.car_id === id && new Date(r.starts_at) < to && new Date(r.ends_at) > from,
+    );
+  const notReturned = occupancy.some((r) => r.car_id === carId && isOverdue(r));
+  const freeCars = cars.filter((c) => !isTaken(c.id)).map((c) => c.name);
+
   // „do 17:00” ma sens tylko, gdy start jest przed 17:00 tego dnia.
   const until17 = start && start.slice(11) < "17:00" ? `${day}T17:00` : null;
 
   return (
     <form action={formAction} className="flex flex-col gap-5">
+      <div className="grid gap-2">
+        <Label htmlFor="driver_id">Dla kogo</Label>
+        <select
+          id="driver_id"
+          name="driver_id"
+          className={selectClass}
+          value={driverId}
+          onChange={(e) => setDriverId(e.target.value)}
+          required
+        >
+          {people.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.full_name}
+              {p.id === currentUserId && " (ja)"}
+            </option>
+          ))}
+        </select>
+      </div>
+
       <div className="grid gap-2">
         <Label htmlFor="car_id">Auto</Label>
         <select
@@ -78,7 +115,7 @@ export function ReservationForm({
         >
           {cars.map((car) => (
             <option key={car.id} value={car.id}>
-              {car.name} ({car.plate})
+              {car.name} ({car.plate}){isTaken(car.id) && " – zajęte"}
             </option>
           ))}
         </select>
@@ -140,6 +177,23 @@ export function ReservationForm({
             )}
           </div>
         )}
+        <div aria-live="polite">
+          {validTimes && isTaken(carId) && (
+            <p className="rounded-md bg-red-50 p-3 text-sm text-red-700">
+              Auto jest zajęte w wybranych godzinach. Wolne auta: {freeCars.join(", ") || "brak"}.
+            </p>
+          )}
+          {validTimes && !isTaken(carId) && notReturned && (
+            <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
+              Termin jest wolny, ale auto jeszcze nie wróciło z poprzedniego wyjazdu.
+            </p>
+          )}
+          {validTimes && !isTaken(carId) && !notReturned && (
+            <p className="rounded-md bg-green-50 p-3 text-sm text-green-800">
+              Auto jest wolne w wybranych godzinach.
+            </p>
+          )}
+        </div>
       </div>
 
       <div className="grid gap-2">
