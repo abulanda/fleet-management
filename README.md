@@ -86,7 +86,7 @@ Plik `.env.local` jest w `.gitignore`.
 ## Testy i dane pokazowe
 
 - `node --env-file=.env.local scripts/db-tests.mjs`: 33 testy bazy. Sprawdzają uprawnienia (niezalogowany, dwóch pracowników, administrator), kolizje, jednoczesne rezerwacje i liczniki. Dane testowe w 2030 roku są sprzątane po teście.
-- `node --env-file=.env.local scripts/demo-data.mjs a|b|c|d|clear`: dane pokazowe. `a` i `b`: statusy aut względem bieżącej godziny; `c`: raport i koszt paliwa (01–31.10.2025); `d`: podgląd dostępności. Wiersze kolidujące z prawdziwymi rezerwacjami są pomijane.
+- `node --env-file=.env.local scripts/demo-data.mjs a|b|c|d|e|clear`: dane pokazowe. `a` i `b`: statusy aut względem bieżącej godziny; `c`: raport i koszt paliwa (01–31.10.2025); `d`: podgląd dostępności; `e`: raport na prawdziwych autach (od 01.11.2026 do dzisiaj). Wiersze kolidujące z prawdziwymi rezerwacjami są pomijane.
 - Każdy etap budowy był dodatkowo sprawdzony testami od początku do końca na serwerze lokalnym (formularze wysyłane tak jak w przeglądarce) oraz testami ręcznymi.
 
 ## Struktura projektu
@@ -129,3 +129,5 @@ Przykładowe zdjęcia z Wikimedia Commons (pokazują model, a nie konkretne auto
 - [Škoda Octavia](https://commons.wikimedia.org/wiki/File:%C5%A0koda_Octavia_IV_Scout_IMG_7906.jpg): Alexander-93, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 - [Toyota Corolla](https://commons.wikimedia.org/wiki/File:2023_Toyota_Corolla_Hybrid_(E210)_hatchback_IMG_9877.jpg): Alexander-93, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 - [VW Transporter](https://commons.wikimedia.org/wiki/File:Volkswagen_Transporter_T6_EDITION_30.jpg): User48PL, CC0
+- [Dacia Duster](https://commons.wikimedia.org/wiki/File:Dacia_Duster_III_IMG_8961.jpg): Alexander-93, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+- [Ford Transit Custom](https://commons.wikimedia.org/wiki/File:Ford_Transit_Custom_(2023)_1X7A1605.jpg): Alexander-93, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)

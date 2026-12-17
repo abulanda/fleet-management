@@ -5,6 +5,7 @@
 //   node --env-file=.env.local scripts/demo-data.mjs b       wariant B
 //   node --env-file=.env.local scripts/demo-data.mjs c       wariant C (raport i paliwo)
 //   node --env-file=.env.local scripts/demo-data.mjs d       wariant D (dostępność)
+//   node --env-file=.env.local scripts/demo-data.mjs e       wariant E (raport, prawdziwe auta)
 //   node --env-file=.env.local scripts/demo-data.mjs clear   usuń dane pokazowe
 //
 // Wariant A: Octavia po terminie (Anna), Corolla zarezerwowana teraz (Jan),
@@ -16,6 +17,10 @@
 //            jeden bez spalania, rozbieżność 15 km.
 // Wariant D: DEMO Kia zajęta (Anna, jeszcze 2 h), DEMO Fiat z rezerwacją
 //            Jana za 3–5 h: podgląd dostępności i rezerwacja dla innej osoby.
+// Wariant E: trzy prawdziwe auta, raport od 01.11.2026 do dzisiaj. Spalanie i ceny
+//            paliwa bierze z panelu. Wyjazd z 31.10 nie może trafić do raportu,
+//            Transporter ma rozbieżność 20 km, Octavia jest od wczoraj
+//            niezwrócona (Jan), a jeden wyjazd jest z dzisiaj.
 // Każde uruchomienie najpierw usuwa poprzednie dane pokazowe: także auta DEMO
 // ze wszystkimi ich rezerwacjami i ceny paliwa z wariantu C.
 // Dane wstawia klucz serwisowy z pominięciem aplikacji — tylko do testów.
@@ -104,6 +109,26 @@ async function main(variant) {
       trip(kia, anna, -1, 2, picked(kia, -1)),  // zajęte teraz
       trip(fiat, jan, 3, 5),                    // wolne do rezerwacji Jana
     ],
+    e: () => {
+      const krosno = { purpose: "Magazyn Krosno" };
+      return [
+        closed(cor, anna, "2026-10-31", 60900, 61000),  // dzień przed zakresem
+        closed(cor, anna, "2026-11-03", 61000, 61190),
+        { ...closed(cor, jan, "2026-11-18", 61190, 61360), ...krosno },
+        closed(cor, anna, "2026-12-04", 61360, 61470),
+        { ...closed(tra, jan, "2026-11-06", 88670, 88840), ...krosno },
+        { ...closed(tra, anna, "2026-11-24", 88860, 88886, 88840), purpose: "Hurtownia Rzeszów" }, // rozbieżność 20 km
+        closed(tra, jan, "2026-12-08", 88886, 89076),
+        trip(tra, anna, -2, -0.5, {  // dzisiaj
+          status: "closed", picked_up_at: at(-2), returned_at: at(-0.5),
+          odometer_suggested: 89076, odometer_start: 89076, odometer_end: 89176,
+        }),
+        closed(oct, jan, "2026-11-12", 46130, 46320),
+        trip(oct, jan, -26, -20, {  // od wczoraj po terminie
+          status: "active", picked_up_at: at(-26), odometer_suggested: 46320, odometer_start: 46320,
+        }),
+      ];
+    },
   };
   const rows = newVariants[variant] ? newVariants[variant]() : variant === "a"
     ? [
@@ -132,8 +157,8 @@ async function main(variant) {
 }
 
 const variant = process.argv[2];
-if (!["a", "b", "c", "d", "clear"].includes(variant)) {
-  console.log("Użycie: node --env-file=.env.local scripts/demo-data.mjs a|b|c|d|clear");
+if (!["a", "b", "c", "d", "e", "clear"].includes(variant)) {
+  console.log("Użycie: node --env-file=.env.local scripts/demo-data.mjs a|b|c|d|e|clear");
 } else {
   main(variant).catch((e) => { console.error("Błąd:", e.message); process.exitCode = 1; });
 }
